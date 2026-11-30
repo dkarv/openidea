@@ -25,11 +25,14 @@ use tokio::io::AsyncBufReadExt;
 const UP_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 const PROBE_TIMEOUT: Duration = Duration::from_secs(60);
 
-/// The Dev Containers CLI: the IDE-managed copy (Settings › Languages & Frameworks › Language Servers) or one on `PATH`.
+/// The Dev Containers CLI: an IDE-managed copy (Settings › Languages & Frameworks › Language Servers)
+/// or one on `PATH`. A managed copy beats one on `PATH`; the Rust port (`devcontainer-rs`) wins a tie.
 fn cli(data_dir: &Path) -> IdeResult<PathBuf> {
-    ide_tools::Tools::new(data_dir)
-        .info("devcontainer", &[])
-        .ok()
+    let tools = ide_tools::Tools::new(data_dir);
+    ["devcontainer-rs", "devcontainer"]
+        .into_iter()
+        .filter_map(|name| tools.info(name, &[]).ok().filter(|t| t.path.is_some()))
+        .min_by_key(|t| t.status == ide_tools::ToolStatus::OnPath)
         .and_then(|t| t.path)
         .map(ide_core::IpcPath::into_path_buf)
         .ok_or_else(|| {
